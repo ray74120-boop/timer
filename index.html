@@ -823,13 +823,13 @@
       );
     }
 
-    function speak(text, { onEnd = null, cancelPrevious = true, fromUserGesture = false, skipVoiceObj = false } = {}) {
+    function speak(text, { onEnd = null, cancelPrevious = true, fromUserGesture = false, attempt = 0 } = {}) {
       clearTimeout(speakDelayTimeoutId);
       speakDelayTimeoutId = null;
 
       if (!('speechSynthesis' in window)) {
         setSpeechBadge('語音：瀏覽器不支援', 'paused');
-        if (onEnd) tickTimeoutId = setTimeout(onEnd, 1000);
+        if (onEnd) onEnd(false);
         return;
       }
 
@@ -838,46 +838,76 @@
 
       const msg = new SpeechSynthesisUtterance(text);
       const slot = getSelectedSlot();
-      const matchedVoice = skipVoiceObj ? null : resolvedSlotVoices[slot.id];
+      const matchedVoice = resolvedSlotVoices[slot.id];
 
-      msg.lang = matchedVoice ? matchedVoice.lang.replace('_', '-') : slot.lang;
-      if (matchedVoice) {
-        msg.voice = matchedVoice;
+      if (attempt === 0) {
+        if (matchedVoice) {
+          msg.voice = matchedVoice;
+          msg.lang = matchedVoice.lang;
+        } else {
+          msg.lang = slot.lang;
+        }
+        msg.volume = 1;
+        msg.rate = appMode === 'learn' ? 1.0 : (parseFloat(rateInput.value) || 1.5);
+      } else if (attempt === 1) {
+        // Fallback 1: lang only, no voice object
+        msg.lang = slot.lang;
+        msg.volume = 1;
+        msg.rate = appMode === 'learn' ? 1.0 : (parseFloat(rateInput.value) || 1.5);
       }
-      msg.volume = 1;
-      msg.rate = appMode === 'learn' ? 1.0 : (parseFloat(rateInput.value) || 1.5);
+      // Fallback 2 (attempt === 2): bare utterance using Android/OS default TTS engine
 
       activeUtterance = msg;
       let handled = false;
-      const finish = () => {
+      let started = false;
+      const invokedAt = Date.now();
+
+      const finish = (ok) => {
         if (handled) return;
         handled = true;
         if (activeUtterance === msg) activeUtterance = null;
-        if (onEnd) onEnd();
+        if (onEnd) onEnd(ok);
+      };
+
+      const retryNextAttempt = (reason) => {
+        if (handled) return;
+        handled = true;
+        if (activeUtterance === msg) activeUtterance = null;
+        const nextAttempt = (attempt === 0 && !matchedVoice) ? 2 : attempt + 1;
+        if (nextAttempt <= 2) {
+          speak(text, { onEnd, cancelPrevious: false, fromUserGesture, attempt: nextAttempt });
+        } else {
+          setSpeechBadge(`語音異常：${reason}`, 'paused');
+          if (onEnd) onEnd(false);
+        }
       };
 
       msg.onstart = () => {
-        setSpeechBadge('語音：朗讀中', 'active');
+        started = true;
+        setSpeechBadge(attempt > 0 ? `語音：朗讀中 (備援${attempt})` : '語音：朗讀中', 'active');
       };
 
       msg.onend = () => {
-        if (activeUtterance === msg) {
-          setSpeechBadge(voices.length > 0 ? `語音：就緒 (${voices.length})` : '語音：系統預設', 'active');
+        const elapsed = Date.now() - invokedAt;
+        // On Android Chrome, a broken voice can fire onend immediately without onstart
+        if (!started && elapsed < 120) {
+          retryNextAttempt(`未發聲(${elapsed}ms)`);
+          return;
         }
-        finish();
+        if (activeUtterance === msg) {
+          const suffix = attempt > 0 ? ` 備援${attempt}` : '';
+          setSpeechBadge(`語音：就緒 (${voices.length})${suffix}`, 'active');
+        }
+        finish(true);
       };
 
       msg.onerror = (event) => {
         const errCode = event && event.error ? event.error : 'unknown';
-        // On Android Chrome, binding a specific voice object can fail; retry once with lang only
-        if (!skipVoiceObj && matchedVoice && errCode !== 'canceled' && errCode !== 'interrupted') {
-          speak(text, { onEnd, cancelPrevious: false, fromUserGesture, skipVoiceObj: true });
+        if (errCode === 'canceled' || errCode === 'interrupted') {
+          finish(false);
           return;
         }
-        if (errCode !== 'canceled' && errCode !== 'interrupted') {
-          setSpeechBadge(`語音錯誤：${errCode}`, 'paused');
-        }
-        finish();
+        retryNextAttempt(errCode);
       };
 
       const doSpeak = () => {
@@ -915,8 +945,15 @@
       speak(textToSpeak, {
         cancelPrevious: fromUserGesture,
         fromUserGesture,
-        onEnd: () => {
+        onEnd: (ok) => {
           if (status !== 'running' || session !== speechSessionId) return;
+          if (!ok) {
+            // Stop automatically instead of racing through numbers when speech fails
+            status = 'paused';
+            updateStatusUI();
+            releaseWakeLock();
+            return;
+          }
           tickTimeoutId = setTimeout(() => {
             if (status !== 'running' || session !== speechSessionId) return;
 
