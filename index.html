@@ -361,6 +361,33 @@
       color: var(--muted);
       line-height: 1.5;
     }
+
+    details.debug-box {
+      margin-top: 12px;
+      text-align: left;
+      font-size: 12px;
+      color: var(--muted);
+      background: rgba(15, 23, 42, 0.45);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+    }
+
+    details.debug-box summary {
+      cursor: pointer;
+      user-select: none;
+    }
+
+    #voiceDebugOutput {
+      margin: 8px 0 0;
+      white-space: pre-wrap;
+      word-break: break-all;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11px;
+      color: #cbd5e1;
+      max-height: 180px;
+      overflow-y: auto;
+    }
   </style>
 </head>
 <body>
@@ -445,6 +472,11 @@
       三位數秒數建議語速設為 1.3x ~ 1.5x；語言學習模式固定為 1.0x。<br>
       手機請使用 Chrome 或 Safari 開啟（勿用檔案管理員內建檢視器），並確認媒體音量已開啟、靜音鍵未開啟；保持在前景時 Wake Lock 才會生效。
     </p>
+
+    <details class="debug-box">
+      <summary>查看系統語音診斷資訊</summary>
+      <pre id="voiceDebugOutput">載入中...</pre>
+    </details>
   </main>
 
   <script>
@@ -472,6 +504,7 @@
     const voiceSelect = document.getElementById('voiceSelect');
     const wakeLockToggle = document.getElementById('wakeLockToggle');
     const testVoiceBtn = document.getElementById('testVoiceBtn');
+    const voiceDebugOutput = document.getElementById('voiceDebugOutput');
     const presetBtns = document.querySelectorAll('.preset-btn');
 
     let appMode = 'timer'; // 'timer' | 'learn'
@@ -501,12 +534,20 @@
         group: 'zh',
         matchExact: (v) => {
           const n = v.name.trim().toLowerCase();
-          const l = v.lang.trim().toLowerCase().replace('_', '-');
-          return n.includes('google') && (n.includes('國語') || l === 'zh-tw');
+          const l = v.lang.trim().toLowerCase().replace(/_/g, '-');
+          return n.includes('google') && (n.includes('國語') || l === 'zh-tw' || l === 'cmn-hant-tw');
         },
         matchFallback: (v) => {
-          const l = v.lang.trim().toLowerCase().replace('_', '-');
-          return l === 'zh-tw' || l.startsWith('zh-hant');
+          const n = v.name.trim().toLowerCase();
+          const l = v.lang.trim().toLowerCase().replace(/_/g, '-');
+          return (
+            l === 'zh-tw' ||
+            l.startsWith('zh-hant') ||
+            l === 'cmn-hant-tw' ||
+            l === 'cmn-tw' ||
+            (l.startsWith('zh') && (n.includes('台灣') || n.includes('臺灣') || n.includes('taiwan') || n.includes('國語'))) ||
+            (l.startsWith('cmn') && (l.includes('tw') || n.includes('台灣') || n.includes('臺灣') || n.includes('taiwan')))
+          );
         }
       },
       {
@@ -515,7 +556,10 @@
         lang: 'en-US',
         group: 'en',
         matchExact: (v) => v.name.trim().toLowerCase() === 'google us english',
-        matchFallback: (v) => v.lang.trim().toLowerCase().replace('_', '-') === 'en-us'
+        matchFallback: (v) => {
+          const l = v.lang.trim().toLowerCase().replace(/_/g, '-');
+          return l === 'en-us' || l === 'eng-usa';
+        }
       },
       {
         id: 'ja-JP',
@@ -524,12 +568,12 @@
         group: 'ja',
         matchExact: (v) => {
           const n = v.name.trim().toLowerCase();
-          const l = v.lang.trim().toLowerCase().replace('_', '-');
+          const l = v.lang.trim().toLowerCase().replace(/_/g, '-');
           return n.includes('google') && (n.includes('日本語') || l === 'ja-jp' || l === 'ja');
         },
         matchFallback: (v) => {
-          const l = v.lang.trim().toLowerCase().replace('_', '-');
-          return l === 'ja-jp' || l === 'ja';
+          const l = v.lang.trim().toLowerCase().replace(/_/g, '-');
+          return l === 'ja-jp' || l === 'ja' || l === 'jpn-jpn';
         }
       }
     ];
@@ -821,6 +865,24 @@
         voices.length > 0 ? `語音：就緒 (${voices.length})` : '語音：系統預設',
         voices.length > 0 ? 'active' : ''
       );
+
+      if (voiceDebugOutput) {
+        const matchedLines = VOICE_SLOTS.map((slot) => {
+          const mv = resolvedSlotVoices[slot.id];
+          return `  ${slot.id} -> ${mv ? `${mv.name} | ${mv.lang} | local=${mv.localService}` : '(未配對)'}`;
+        });
+        const relatedVoices = voices
+          .filter((v) => /^(zh|cmn|en|eng|ja|jpn)/i.test(v.lang))
+          .slice(0, 20)
+          .map((v) => `  - ${v.name} [${v.lang}] local=${v.localService} default=${v.default}`);
+        voiceDebugOutput.textContent = [
+          `總語音數: ${voices.length} (mobile=${IS_MOBILE})`,
+          '配對結果:',
+          ...matchedLines,
+          '偵測到的中/英/日語音:',
+          ...(relatedVoices.length ? relatedVoices : ['  (無符合語音)'])
+        ].join('\n');
+      }
     }
 
     function speak(text, { onEnd = null, cancelPrevious = true, fromUserGesture = false, attempt = 0 } = {}) {
