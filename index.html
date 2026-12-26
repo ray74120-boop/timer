@@ -1,0 +1,1161 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>逐秒語音計時器 / 語言學習模式</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --warning: #f59e0b;
+      --warning-hover: #d97706;
+      --danger: #ef4444;
+      --danger-hover: #dc2626;
+      --success: #10b981;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 440px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 28px 24px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
+      text-align: center;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      font-weight: 700;
+    }
+
+    .app-mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 5px;
+      margin-bottom: 14px;
+    }
+
+    .app-mode-btn {
+      font-size: 15px;
+      font-weight: 700;
+      padding: 10px 10px;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--muted);
+    }
+
+    .app-mode-btn:hover:not(:disabled):not(.active) {
+      color: var(--text);
+      background: rgba(148, 163, 184, 0.1);
+    }
+
+    .app-mode-btn.active {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .app-mode-btn.learn-active {
+      background: var(--success);
+      color: #fff;
+    }
+
+    .subtitle {
+      margin: 0 0 16px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+      margin-bottom: 18px;
+    }
+
+    .mode-btn {
+      font-size: 14px;
+      font-weight: 600;
+      padding: 9px 12px;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--muted);
+    }
+
+    .mode-btn:hover:not(:disabled):not(.active) {
+      color: var(--text);
+      background: rgba(148, 163, 184, 0.1);
+    }
+
+    .mode-btn.active {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .display-box {
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px 16px;
+      margin-bottom: 18px;
+    }
+
+    #display {
+      font-size: 76px;
+      font-weight: 800;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -1px;
+    }
+
+    #formatted {
+      margin-top: 8px;
+      font-size: 18px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .progress-track {
+      height: 8px;
+      background: #0f172a;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 16px;
+    }
+
+    #progressBar {
+      height: 100%;
+      width: 100%;
+      background: var(--primary);
+      transition: width 0.25s linear;
+    }
+
+    .status-row {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+
+    .badge {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.14);
+      color: var(--muted);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+
+    .badge.active {
+      background: rgba(16, 185, 129, 0.15);
+      color: #6ee7b7;
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+
+    .badge.paused {
+      background: rgba(245, 158, 11, 0.15);
+      color: #fcd34d;
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 22px;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 16px;
+      font-weight: 600;
+      padding: 13px 16px;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      color: #fff;
+      transition: background 0.15s ease, transform 0.08s ease, opacity 0.15s ease;
+    }
+
+    button:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    #startPauseBtn {
+      background: var(--primary);
+    }
+
+    #startPauseBtn:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    #startPauseBtn.running {
+      background: var(--warning);
+    }
+
+    #startPauseBtn.running:hover:not(:disabled) {
+      background: var(--warning-hover);
+    }
+
+    #resetBtn {
+      background: var(--danger);
+    }
+
+    #resetBtn:hover:not(:disabled) {
+      background: var(--danger-hover);
+    }
+
+    .settings {
+      text-align: left;
+      background: rgba(15, 23, 42, 0.45);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 14px;
+      color: var(--text);
+    }
+
+    .field-header span.value {
+      font-weight: 700;
+      color: #93c5fd;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    input[type="number"],
+    select {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 15px;
+      font-family: inherit;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+
+    .presets {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .preset-btn {
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: #334155;
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .preset-btn:hover:not(:disabled) {
+      background: #475569;
+    }
+
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-size: 14px;
+    }
+
+    .toggle-row label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+
+    .toggle-row input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+
+    .test-btn {
+      font-size: 13px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      background: #334155;
+      white-space: nowrap;
+    }
+
+    .test-btn:hover:not(:disabled) {
+      background: #475569;
+    }
+
+    .hint {
+      margin-top: 14px;
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <div class="app-mode-switch" role="tablist" aria-label="功能模式">
+      <button id="appModeTimerBtn" type="button" class="app-mode-btn active" role="tab" aria-selected="true">逐秒語音計時器</button>
+      <button id="appModeLearnBtn" type="button" class="app-mode-btn" role="tab" aria-selected="false">語言學習模式</button>
+    </div>
+    <p class="subtitle" id="appSubtitle">支援倒數與正數，每秒自動清除殘留語音避免延遲</p>
+
+    <div class="mode-switch" role="tablist" aria-label="計數方向">
+      <button id="modeCountdownBtn" type="button" class="mode-btn active" role="tab" aria-selected="true">倒數計時</button>
+      <button id="modeCountupBtn" type="button" class="mode-btn" role="tab" aria-selected="false">正數計時</button>
+    </div>
+
+    <section class="display-box">
+      <div id="display">600</div>
+      <div id="formatted">10:00</div>
+      <div class="progress-track" id="progressTrack">
+        <div id="progressBar"></div>
+      </div>
+    </section>
+
+    <div class="status-row">
+      <span id="timerStatus" class="badge">待機中</span>
+      <span id="speechStatus" class="badge">語音：偵測中</span>
+      <span id="wakeLockStatus" class="badge">防休眠：待機</span>
+    </div>
+
+    <div class="controls">
+      <button id="startPauseBtn" type="button">開始</button>
+      <button id="resetBtn" type="button">重設</button>
+    </div>
+
+    <section class="settings">
+      <div class="field">
+        <div class="field-header">
+          <label for="durationInput" id="durationLabel">自訂倒數秒數</label>
+          <span class="value" id="durationHint">10 分 0 秒</span>
+        </div>
+        <div class="input-row">
+          <input id="durationInput" type="number" min="1" max="86400" step="1" value="600">
+        </div>
+        <div class="presets">
+          <button type="button" class="preset-btn hidden" id="unlimitedPresetBtn" data-seconds="0">不限</button>
+          <button type="button" class="preset-btn" data-seconds="60">60 秒</button>
+          <button type="button" class="preset-btn" data-seconds="180">3 分鐘</button>
+          <button type="button" class="preset-btn" data-seconds="300">5 分鐘</button>
+          <button type="button" class="preset-btn" data-seconds="600">600 秒</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="field-header">
+          <label for="rateInput">語音語速</label>
+          <span class="value" id="rateValue">1.5x</span>
+        </div>
+        <div class="input-row">
+          <input id="rateInput" type="range" min="0.8" max="1.5" step="0.1" value="1.5">
+          <button id="testVoiceBtn" type="button" class="test-btn">測試語音</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="field-header">
+          <label for="voiceSelect">語音引擎</label>
+        </div>
+        <select id="voiceSelect">
+          <option value="">載入語音引擎中...</option>
+        </select>
+      </div>
+
+      <div class="toggle-row">
+        <label for="wakeLockToggle">
+          <input id="wakeLockToggle" type="checkbox" checked>
+          計時期間防止螢幕休眠 (Wake Lock)
+        </label>
+      </div>
+    </section>
+
+    <p class="hint">
+      三位數秒數建議語速設為 1.3x ~ 1.5x；語言學習模式固定為 1.0x。<br>
+      手機請使用 Chrome 或 Safari 開啟（勿用檔案管理員內建檢視器），並確認媒體音量已開啟、靜音鍵未開啟；保持在前景時 Wake Lock 才會生效。
+    </p>
+  </main>
+
+  <script>
+    const displayEl = document.getElementById('display');
+    const formattedEl = document.getElementById('formatted');
+    const progressTrackEl = document.getElementById('progressTrack');
+    const progressBarEl = document.getElementById('progressBar');
+    const timerStatusEl = document.getElementById('timerStatus');
+    const speechStatusEl = document.getElementById('speechStatus');
+    const wakeLockStatusEl = document.getElementById('wakeLockStatus');
+
+    const appModeTimerBtn = document.getElementById('appModeTimerBtn');
+    const appModeLearnBtn = document.getElementById('appModeLearnBtn');
+    const appSubtitleEl = document.getElementById('appSubtitle');
+    const modeCountdownBtn = document.getElementById('modeCountdownBtn');
+    const modeCountupBtn = document.getElementById('modeCountupBtn');
+    const startPauseBtn = document.getElementById('startPauseBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const durationLabel = document.getElementById('durationLabel');
+    const durationInput = document.getElementById('durationInput');
+    const durationHint = document.getElementById('durationHint');
+    const unlimitedPresetBtn = document.getElementById('unlimitedPresetBtn');
+    const rateInput = document.getElementById('rateInput');
+    const rateValueEl = document.getElementById('rateValue');
+    const voiceSelect = document.getElementById('voiceSelect');
+    const wakeLockToggle = document.getElementById('wakeLockToggle');
+    const testVoiceBtn = document.getElementById('testVoiceBtn');
+    const presetBtns = document.querySelectorAll('.preset-btn');
+
+    let appMode = 'timer'; // 'timer' | 'learn'
+    let mode = 'countdown'; // 'countdown' | 'countup'
+    let totalSeconds = 600;
+    let lastNonZeroSeconds = 600;
+    let currentSeconds = 600;
+    let savedTimerRate = 1.5;
+    let status = 'idle'; // 'idle' | 'running' | 'paused' | 'done'
+    let tickTimeoutId = null;
+    let endTimeMs = 0;
+    let startTimeMs = 0;
+    let wakeLockSentinel = null;
+    let voices = [];
+    let resolvedSlotVoices = {};
+    let speechSessionId = 0;
+    let activeUtterance = null;
+    let speakDelayTimeoutId = null;
+
+    const IS_MOBILE = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
+    const LEARN_GAP_MS = 300;
+    const VOICE_SLOTS = [
+      {
+        id: 'zh-TW',
+        fallbackLabel: '國語（台灣） (zh-TW)',
+        lang: 'zh-TW',
+        group: 'zh',
+        matchExact: (v) => {
+          const n = v.name.trim().toLowerCase();
+          const l = v.lang.trim().toLowerCase().replace('_', '-');
+          return n.includes('google') && (n.includes('國語') || l === 'zh-tw');
+        },
+        matchFallback: (v) => {
+          const l = v.lang.trim().toLowerCase().replace('_', '-');
+          return l === 'zh-tw' || l.startsWith('zh-hant');
+        }
+      },
+      {
+        id: 'en-US',
+        fallbackLabel: 'US English (en-US)',
+        lang: 'en-US',
+        group: 'en',
+        matchExact: (v) => v.name.trim().toLowerCase() === 'google us english',
+        matchFallback: (v) => v.lang.trim().toLowerCase().replace('_', '-') === 'en-us'
+      },
+      {
+        id: 'ja-JP',
+        fallbackLabel: '日本語 (ja-JP)',
+        lang: 'ja-JP',
+        group: 'ja',
+        matchExact: (v) => {
+          const n = v.name.trim().toLowerCase();
+          const l = v.lang.trim().toLowerCase().replace('_', '-');
+          return n.includes('google') && (n.includes('日本語') || l === 'ja-jp' || l === 'ja');
+        },
+        matchFallback: (v) => {
+          const l = v.lang.trim().toLowerCase().replace('_', '-');
+          return l === 'ja-jp' || l === 'ja';
+        }
+      }
+    ];
+    const PRESET_LABELS = {
+      timer: { 0: '不限', 60: '60 秒', 180: '3 分鐘', 300: '5 分鐘', 600: '600 秒' },
+      learn: { 0: '不限', 60: '60', 180: '180', 300: '300', 600: '600' }
+    };
+
+    function formatMMSS(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function formatDurationHint(sec) {
+      if (mode === 'countup' && sec === 0) return appMode === 'learn' ? '不限上限' : '不限時間';
+      if (appMode === 'learn') {
+        return mode === 'countdown' ? `${sec} → 1` : `1 → ${sec}`;
+      }
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      if (h > 0) return `${h} 小時 ${m} 分 ${s} 秒`;
+      if (m > 0) return `${m} 分 ${s} 秒`;
+      return `${s} 秒`;
+    }
+
+    function getParsedDuration() {
+      const parsed = parseInt(durationInput.value, 10);
+      if (mode === 'countup') {
+        if (!Number.isFinite(parsed) || parsed < 0) return 0;
+        return Math.min(parsed, 86400);
+      }
+      if (!Number.isFinite(parsed) || parsed < 1) return lastNonZeroSeconds || 600;
+      return Math.min(parsed, 86400);
+    }
+
+    function updateDisplay() {
+      displayEl.textContent = currentSeconds;
+      formattedEl.textContent = appMode === 'learn' ? '1.0x 完整朗讀' : formatMMSS(currentSeconds);
+
+      if (mode === 'countup' && totalSeconds === 0) {
+        progressTrackEl.classList.add('hidden');
+      } else {
+        progressTrackEl.classList.remove('hidden');
+        const ratio = totalSeconds > 0
+          ? Math.max(0, Math.min(100, (currentSeconds / totalSeconds) * 100))
+          : 0;
+        progressBarEl.style.width = `${ratio}%`;
+      }
+    }
+
+    function updateStatusUI() {
+      timerStatusEl.className = 'badge';
+      if (status === 'running') {
+        if (appMode === 'learn') {
+          timerStatusEl.textContent = mode === 'countdown' ? '倒數朗讀中' : '正數朗讀中';
+        } else {
+          timerStatusEl.textContent = mode === 'countdown' ? '倒數中' : '正數中';
+        }
+        timerStatusEl.classList.add('active');
+        startPauseBtn.textContent = '暫停';
+        startPauseBtn.classList.add('running');
+      } else if (status === 'paused') {
+        timerStatusEl.textContent = '已暫停';
+        timerStatusEl.classList.add('paused');
+        startPauseBtn.textContent = '繼續';
+        startPauseBtn.classList.remove('running');
+      } else if (status === 'done') {
+        timerStatusEl.textContent = appMode === 'learn' ? '朗讀完成' : '時間到';
+        startPauseBtn.textContent = '重新開始';
+        startPauseBtn.classList.remove('running');
+      } else {
+        timerStatusEl.textContent = '待機中';
+        startPauseBtn.textContent = '開始';
+        startPauseBtn.classList.remove('running');
+      }
+
+      const lockControls = status === 'running' || status === 'paused';
+      durationInput.disabled = lockControls;
+      appModeTimerBtn.disabled = lockControls;
+      appModeLearnBtn.disabled = lockControls;
+      modeCountdownBtn.disabled = lockControls;
+      modeCountupBtn.disabled = lockControls;
+      presetBtns.forEach((btn) => {
+        btn.disabled = lockControls;
+      });
+    }
+
+    function syncModeLabels() {
+      const isLearn = appMode === 'learn';
+      const isCountup = mode === 'countup';
+
+      appSubtitleEl.textContent = isLearn
+        ? '語速固定 1.0x，完整唸完每個數字再跳下一個（不計時）'
+        : '支援倒數與正數，每秒自動清除殘留語音避免延遲';
+
+      modeCountdownBtn.textContent = isLearn ? '倒數朗讀' : '倒數計時';
+      modeCountupBtn.textContent = isLearn ? '正數朗讀' : '正數計時';
+
+      if (isLearn) {
+        durationLabel.textContent = isCountup ? '目標數字（0 為不限）' : '起始數字';
+      } else {
+        durationLabel.textContent = isCountup ? '目標秒數（0 為不限）' : '自訂倒數秒數';
+      }
+
+      const labelMap = PRESET_LABELS[appMode];
+      presetBtns.forEach((btn) => {
+        const sec = parseInt(btn.dataset.seconds, 10);
+        if (labelMap[sec]) btn.textContent = labelMap[sec];
+      });
+    }
+
+    function setAppMode(nextAppMode) {
+      if (appMode === nextAppMode || status === 'running' || status === 'paused') return;
+      appMode = nextAppMode;
+      const isLearn = appMode === 'learn';
+
+      appModeTimerBtn.classList.toggle('active', !isLearn);
+      appModeTimerBtn.setAttribute('aria-selected', String(!isLearn));
+      appModeLearnBtn.classList.toggle('learn-active', isLearn);
+      appModeLearnBtn.setAttribute('aria-selected', String(isLearn));
+
+      if (isLearn) {
+        savedTimerRate = parseFloat(rateInput.value) || 1.5;
+        rateInput.value = '1.0';
+        rateInput.disabled = true;
+        rateValueEl.textContent = '1.0x（固定）';
+      } else {
+        rateInput.disabled = false;
+        rateInput.value = savedTimerRate.toFixed(1);
+        rateValueEl.textContent = `${savedTimerRate.toFixed(1)}x`;
+      }
+
+      syncModeLabels();
+      totalSeconds = getParsedDuration();
+      durationHint.textContent = formatDurationHint(totalSeconds);
+      currentSeconds = mode === 'countdown' ? totalSeconds : 0;
+      status = 'idle';
+      updateDisplay();
+      updateStatusUI();
+    }
+
+    function setMode(nextMode) {
+      if (mode === nextMode || status === 'running' || status === 'paused') return;
+      mode = nextMode;
+
+      const isCountup = mode === 'countup';
+      modeCountdownBtn.classList.toggle('active', !isCountup);
+      modeCountdownBtn.setAttribute('aria-selected', String(!isCountup));
+      modeCountupBtn.classList.toggle('active', isCountup);
+      modeCountupBtn.setAttribute('aria-selected', String(isCountup));
+
+      durationInput.min = isCountup ? '0' : '1';
+      unlimitedPresetBtn.classList.toggle('hidden', !isCountup);
+      syncModeLabels();
+
+      if (!isCountup && getParsedDuration() === 0) {
+        totalSeconds = lastNonZeroSeconds || 600;
+        durationInput.value = totalSeconds;
+      } else {
+        totalSeconds = getParsedDuration();
+        if (totalSeconds > 0) lastNonZeroSeconds = totalSeconds;
+        durationInput.value = totalSeconds;
+      }
+
+      durationHint.textContent = formatDurationHint(totalSeconds);
+      currentSeconds = isCountup ? 0 : totalSeconds;
+      status = 'idle';
+      updateDisplay();
+      updateStatusUI();
+    }
+
+    function setWakeLockBadge(text, isActive = false) {
+      wakeLockStatusEl.textContent = text;
+      wakeLockStatusEl.className = isActive ? 'badge active' : 'badge';
+    }
+
+    async function requestWakeLock() {
+      if (!wakeLockToggle.checked) {
+        setWakeLockBadge('防休眠：已關閉');
+        return;
+      }
+      if (!('wakeLock' in navigator)) {
+        setWakeLockBadge('防休眠：瀏覽器不支援');
+        return;
+      }
+      try {
+        wakeLockSentinel = await navigator.wakeLock.request('screen');
+        setWakeLockBadge('防休眠：啟用中', true);
+        wakeLockSentinel.addEventListener('release', () => {
+          wakeLockSentinel = null;
+          if (status === 'running' && document.visibilityState === 'visible' && wakeLockToggle.checked) {
+            setWakeLockBadge('防休眠：已釋放');
+          } else if (status !== 'running') {
+            setWakeLockBadge(wakeLockToggle.checked ? '防休眠：待機' : '防休眠：已關閉');
+          }
+        });
+      } catch (err) {
+        setWakeLockBadge('防休眠：無法啟用');
+      }
+    }
+
+    async function releaseWakeLock() {
+      if (wakeLockSentinel) {
+        try {
+          await wakeLockSentinel.release();
+        } catch (_) {
+          // ignore
+        }
+        wakeLockSentinel = null;
+      }
+      setWakeLockBadge(wakeLockToggle.checked ? '防休眠：待機' : '防休眠：已關閉');
+    }
+
+    function getSelectedSlot() {
+      return VOICE_SLOTS.find((s) => s.id === voiceSelect.value) || VOICE_SLOTS[0];
+    }
+
+    function getSelectedLangGroup() {
+      return getSelectedSlot().group;
+    }
+
+    function getStartMessage() {
+      const lang = getSelectedLangGroup();
+      if (lang === 'en') return 'Start';
+      if (lang === 'ja') return 'スタート';
+      return '開始';
+    }
+
+    function getDoneMessage(withCount = null) {
+      const lang = getSelectedLangGroup();
+      if (appMode === 'learn') {
+        if (lang === 'en') return 'Done';
+        if (lang === 'ja') return '終了';
+        return '完成';
+      }
+      if (lang === 'en') return withCount !== null ? `${withCount}, time's up` : "Time's up";
+      if (lang === 'ja') return withCount !== null ? `${withCount}、時間です` : '時間です';
+      return withCount !== null ? `${withCount}，時間到` : '時間到';
+    }
+
+    function setSpeechBadge(text, state = '') {
+      speechStatusEl.textContent = text;
+      speechStatusEl.className = state ? `badge ${state}` : 'badge';
+    }
+
+    function loadVoices() {
+      if (!('speechSynthesis' in window)) {
+        setSpeechBadge('語音：瀏覽器不支援', 'paused');
+        return;
+      }
+      voices = window.speechSynthesis.getVoices();
+      const previous = voiceSelect.value;
+      voiceSelect.innerHTML = '';
+      resolvedSlotVoices = {};
+
+      VOICE_SLOTS.forEach((slot) => {
+        const matched = IS_MOBILE
+          ? (
+            voices.find((v) => slot.matchFallback(v) && v.localService && v.default) ||
+            voices.find((v) => slot.matchFallback(v) && v.localService) ||
+            voices.find(slot.matchExact) ||
+            voices.find(slot.matchFallback) ||
+            null
+          )
+          : (
+            voices.find(slot.matchExact) ||
+            voices.find((v) => slot.matchFallback(v) && v.default) ||
+            voices.find(slot.matchFallback) ||
+            null
+          );
+
+        resolvedSlotVoices[slot.id] = matched;
+
+        const opt = document.createElement('option');
+        opt.value = slot.id;
+        opt.textContent = matched ? `${matched.name} (${matched.lang})` : slot.fallbackLabel;
+        voiceSelect.appendChild(opt);
+      });
+
+      if (previous && VOICE_SLOTS.some((s) => s.id === previous)) {
+        voiceSelect.value = previous;
+      } else {
+        voiceSelect.value = VOICE_SLOTS[0].id;
+      }
+
+      setSpeechBadge(
+        voices.length > 0 ? `語音：就緒 (${voices.length})` : '語音：系統預設',
+        voices.length > 0 ? 'active' : ''
+      );
+    }
+
+    function speak(text, { onEnd = null, cancelPrevious = true, fromUserGesture = false, skipVoiceObj = false } = {}) {
+      clearTimeout(speakDelayTimeoutId);
+      speakDelayTimeoutId = null;
+
+      if (!('speechSynthesis' in window)) {
+        setSpeechBadge('語音：瀏覽器不支援', 'paused');
+        if (onEnd) tickTimeoutId = setTimeout(onEnd, 1000);
+        return;
+      }
+
+      const synth = window.speechSynthesis;
+      const wasBusy = synth.speaking || synth.pending;
+
+      const msg = new SpeechSynthesisUtterance(text);
+      const slot = getSelectedSlot();
+      const matchedVoice = skipVoiceObj ? null : resolvedSlotVoices[slot.id];
+
+      msg.lang = matchedVoice ? matchedVoice.lang.replace('_', '-') : slot.lang;
+      if (matchedVoice) {
+        msg.voice = matchedVoice;
+      }
+      msg.volume = 1;
+      msg.rate = appMode === 'learn' ? 1.0 : (parseFloat(rateInput.value) || 1.5);
+
+      activeUtterance = msg;
+      let handled = false;
+      const finish = () => {
+        if (handled) return;
+        handled = true;
+        if (activeUtterance === msg) activeUtterance = null;
+        if (onEnd) onEnd();
+      };
+
+      msg.onstart = () => {
+        setSpeechBadge('語音：朗讀中', 'active');
+      };
+
+      msg.onend = () => {
+        if (activeUtterance === msg) {
+          setSpeechBadge(voices.length > 0 ? `語音：就緒 (${voices.length})` : '語音：系統預設', 'active');
+        }
+        finish();
+      };
+
+      msg.onerror = (event) => {
+        const errCode = event && event.error ? event.error : 'unknown';
+        // On Android Chrome, binding a specific voice object can fail; retry once with lang only
+        if (!skipVoiceObj && matchedVoice && errCode !== 'canceled' && errCode !== 'interrupted') {
+          speak(text, { onEnd, cancelPrevious: false, fromUserGesture, skipVoiceObj: true });
+          return;
+        }
+        if (errCode !== 'canceled' && errCode !== 'interrupted') {
+          setSpeechBadge(`語音錯誤：${errCode}`, 'paused');
+        }
+        finish();
+      };
+
+      const doSpeak = () => {
+        try {
+          if (synth.paused) synth.resume();
+        } catch (_) {
+          // ignore
+        }
+        synth.speak(msg);
+      };
+
+      if (cancelPrevious && wasBusy) {
+        synth.cancel();
+        if (IS_MOBILE && !fromUserGesture) {
+          speakDelayTimeoutId = setTimeout(doSpeak, 35);
+          return;
+        }
+      }
+
+      doSpeak();
+    }
+
+    function finishTimer(message) {
+      speak(message, { cancelPrevious: appMode === 'timer' });
+      status = 'done';
+      clearTimeout(tickTimeoutId);
+      tickTimeoutId = null;
+      updateStatusUI();
+      releaseWakeLock();
+    }
+
+    function runLearnStep(session, textToSpeak, isStartAnnouncement = false, fromUserGesture = false) {
+      if (status !== 'running' || session !== speechSessionId) return;
+
+      speak(textToSpeak, {
+        cancelPrevious: fromUserGesture,
+        fromUserGesture,
+        onEnd: () => {
+          if (status !== 'running' || session !== speechSessionId) return;
+          tickTimeoutId = setTimeout(() => {
+            if (status !== 'running' || session !== speechSessionId) return;
+
+            if (mode === 'countdown') {
+              currentSeconds -= 1;
+              updateDisplay();
+              if (currentSeconds > 0) {
+                runLearnStep(session, String(currentSeconds));
+              } else {
+                finishTimer(getDoneMessage());
+              }
+            } else {
+              if (!isStartAnnouncement && totalSeconds > 0 && currentSeconds >= totalSeconds) {
+                finishTimer(getDoneMessage());
+                return;
+              }
+              currentSeconds += 1;
+              updateDisplay();
+              runLearnStep(session, String(currentSeconds));
+            }
+          }, LEARN_GAP_MS);
+        }
+      });
+    }
+
+    function scheduleNextTick() {
+      if (status !== 'running' || appMode !== 'timer') return;
+
+      if (mode === 'countdown') {
+        const remainingMs = endTimeMs - Date.now();
+        const nextRemainingSec = Math.max(0, Math.ceil(remainingMs / 1000));
+
+        if (nextRemainingSec < currentSeconds) {
+          currentSeconds = nextRemainingSec;
+          updateDisplay();
+
+          if (currentSeconds > 0) {
+            speak(String(currentSeconds));
+          } else {
+            finishTimer(getDoneMessage());
+            return;
+          }
+        }
+
+        const nextBoundaryMs = endTimeMs - (currentSeconds - 1) * 1000;
+        const delay = Math.max(15, nextBoundaryMs - Date.now());
+        tickTimeoutId = setTimeout(scheduleNextTick, delay);
+      } else {
+        const elapsedSec = Math.max(0, Math.floor((Date.now() - startTimeMs) / 1000));
+
+        if (elapsedSec > currentSeconds) {
+          if (totalSeconds > 0 && elapsedSec >= totalSeconds) {
+            currentSeconds = totalSeconds;
+            updateDisplay();
+            finishTimer(getDoneMessage(totalSeconds));
+            return;
+          }
+          currentSeconds = elapsedSec;
+          updateDisplay();
+          speak(String(currentSeconds));
+        }
+
+        const nextBoundaryMs = startTimeMs + (currentSeconds + 1) * 1000;
+        const delay = Math.max(15, nextBoundaryMs - Date.now());
+        tickTimeoutId = setTimeout(scheduleNextTick, delay);
+      }
+    }
+
+    function startOrResumeTimer() {
+      const startingFresh = status === 'idle' || status === 'done';
+      if (startingFresh) {
+        totalSeconds = getParsedDuration();
+        if (totalSeconds > 0) lastNonZeroSeconds = totalSeconds;
+        durationInput.value = totalSeconds;
+        durationHint.textContent = formatDurationHint(totalSeconds);
+        currentSeconds = mode === 'countdown' ? totalSeconds : 0;
+        updateDisplay();
+      }
+
+      status = 'running';
+      speechSessionId += 1;
+      const session = speechSessionId;
+      clearTimeout(tickTimeoutId);
+      tickTimeoutId = null;
+
+      updateStatusUI();
+      requestWakeLock();
+
+      if (appMode === 'learn') {
+        if (mode === 'countdown') {
+          runLearnStep(session, String(currentSeconds), false, true);
+        } else if (currentSeconds === 0) {
+          runLearnStep(session, getStartMessage(), true, true);
+        } else {
+          runLearnStep(session, String(currentSeconds), false, true);
+        }
+        return;
+      }
+
+      if (mode === 'countdown') {
+        endTimeMs = Date.now() + currentSeconds * 1000;
+        speak(String(currentSeconds), { fromUserGesture: true });
+      } else {
+        startTimeMs = Date.now() - currentSeconds * 1000;
+        speak(currentSeconds === 0 ? getStartMessage() : String(currentSeconds), { fromUserGesture: true });
+      }
+
+      tickTimeoutId = setTimeout(scheduleNextTick, 1000);
+    }
+
+    function pauseTimer() {
+      if (status !== 'running') return;
+      speechSessionId += 1;
+      clearTimeout(tickTimeoutId);
+      tickTimeoutId = null;
+      clearTimeout(speakDelayTimeoutId);
+      speakDelayTimeoutId = null;
+
+      if (appMode === 'timer') {
+        if (mode === 'countdown') {
+          currentSeconds = Math.max(1, Math.ceil((endTimeMs - Date.now()) / 1000));
+        } else {
+          const elapsedSec = Math.max(0, Math.floor((Date.now() - startTimeMs) / 1000));
+          currentSeconds = totalSeconds > 0 ? Math.min(elapsedSec, totalSeconds) : elapsedSec;
+        }
+      }
+
+      status = 'paused';
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+      activeUtterance = null;
+      updateDisplay();
+      updateStatusUI();
+      releaseWakeLock();
+    }
+
+    function resetTimer() {
+      speechSessionId += 1;
+      clearTimeout(tickTimeoutId);
+      tickTimeoutId = null;
+      clearTimeout(speakDelayTimeoutId);
+      speakDelayTimeoutId = null;
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+      activeUtterance = null;
+      totalSeconds = getParsedDuration();
+      if (totalSeconds > 0) lastNonZeroSeconds = totalSeconds;
+      currentSeconds = mode === 'countdown' ? totalSeconds : 0;
+      status = 'idle';
+      updateDisplay();
+      updateStatusUI();
+      releaseWakeLock();
+    }
+
+    appModeTimerBtn.addEventListener('click', () => setAppMode('timer'));
+    appModeLearnBtn.addEventListener('click', () => setAppMode('learn'));
+    modeCountdownBtn.addEventListener('click', () => setMode('countdown'));
+    modeCountupBtn.addEventListener('click', () => setMode('countup'));
+
+    startPauseBtn.addEventListener('click', () => {
+      if (status === 'running') {
+        pauseTimer();
+      } else {
+        startOrResumeTimer();
+      }
+    });
+
+    resetBtn.addEventListener('click', resetTimer);
+
+    durationInput.addEventListener('input', () => {
+      const parsed = parseInt(durationInput.value, 10);
+      const minVal = mode === 'countup' ? 0 : 1;
+      if (Number.isFinite(parsed) && parsed >= minVal) {
+        const clamped = Math.min(parsed, 86400);
+        if (clamped > 0) lastNonZeroSeconds = clamped;
+        durationHint.textContent = formatDurationHint(clamped);
+        if (status === 'idle' || status === 'done') {
+          totalSeconds = clamped;
+          currentSeconds = mode === 'countdown' ? clamped : 0;
+          updateDisplay();
+        }
+      }
+    });
+
+    presetBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sec = parseInt(btn.dataset.seconds, 10);
+        durationInput.value = sec;
+        if (sec > 0) lastNonZeroSeconds = sec;
+        durationHint.textContent = formatDurationHint(sec);
+        totalSeconds = sec;
+        currentSeconds = mode === 'countdown' ? sec : 0;
+        status = 'idle';
+        updateDisplay();
+        updateStatusUI();
+      });
+    });
+
+    rateInput.addEventListener('input', () => {
+      if (appMode === 'learn') return;
+      savedTimerRate = parseFloat(rateInput.value) || 1.5;
+      rateValueEl.textContent = `${savedTimerRate.toFixed(1)}x`;
+    });
+
+    testVoiceBtn.addEventListener('click', () => {
+      speak('123', { fromUserGesture: true });
+    });
+
+    wakeLockToggle.addEventListener('change', () => {
+      if (status === 'running') {
+        if (wakeLockToggle.checked) {
+          requestWakeLock();
+        } else {
+          releaseWakeLock();
+        }
+      } else {
+        setWakeLockBadge(wakeLockToggle.checked ? '防休眠：待機' : '防休眠：已關閉');
+      }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && status === 'running' && wakeLockToggle.checked) {
+        requestWakeLock();
+      }
+    });
+
+    loadVoices();
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = loadVoices;
+    }
+
+    if (!('wakeLock' in navigator)) {
+      setWakeLockBadge('防休眠：瀏覽器不支援');
+    }
+
+    updateDisplay();
+    updateStatusUI();
+  </script>
+</body>
+</html>
