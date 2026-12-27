@@ -475,6 +475,10 @@
 
     <details class="debug-box">
       <summary>查看系統語音診斷資訊</summary>
+      <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
+        <button id="rawTestBtn" type="button" class="test-btn">最簡語音測試 (123)</button>
+        <button id="beepTestBtn" type="button" class="test-btn">測試音效 (嗶聲)</button>
+      </div>
       <pre id="voiceDebugOutput">載入中...</pre>
     </details>
   </main>
@@ -504,6 +508,8 @@
     const voiceSelect = document.getElementById('voiceSelect');
     const wakeLockToggle = document.getElementById('wakeLockToggle');
     const testVoiceBtn = document.getElementById('testVoiceBtn');
+    const rawTestBtn = document.getElementById('rawTestBtn');
+    const beepTestBtn = document.getElementById('beepTestBtn');
     const voiceDebugOutput = document.getElementById('voiceDebugOutput');
     const presetBtns = document.querySelectorAll('.preset-btn');
 
@@ -523,6 +529,7 @@
     let speechSessionId = 0;
     let activeUtterance = null;
     let speakDelayTimeoutId = null;
+    let lastSpeakLog = '';
 
     const IS_MOBILE = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
     const LEARN_GAP_MS = 300;
@@ -821,6 +828,26 @@
       speechStatusEl.className = state ? `badge ${state}` : 'badge';
     }
 
+    function updateDebugOutput() {
+      if (!voiceDebugOutput) return;
+      const matchedLines = VOICE_SLOTS.map((slot) => {
+        const mv = resolvedSlotVoices[slot.id];
+        return `  ${slot.id} -> ${mv ? `${mv.name} | ${mv.lang} | local=${mv.localService}` : '(未配對)'}`;
+      });
+      const relatedVoices = voices
+        .filter((v) => /^(zh|cmn|en|eng|ja|jpn)/i.test(v.lang))
+        .slice(0, 20)
+        .map((v) => `  - ${v.name} [${v.lang}] local=${v.localService} default=${v.default}`);
+      voiceDebugOutput.textContent = [
+        `總語音數: ${voices.length} (mobile=${IS_MOBILE})`,
+        ...(lastSpeakLog ? [`最近朗讀紀錄: ${lastSpeakLog}`] : []),
+        '配對結果:',
+        ...matchedLines,
+        '偵測到的中/英/日語音:',
+        ...(relatedVoices.length ? relatedVoices : ['  (無符合語音)'])
+      ].join('\n');
+    }
+
     function loadVoices() {
       if (!('speechSynthesis' in window)) {
         setSpeechBadge('語音：瀏覽器不支援', 'paused');
@@ -865,24 +892,7 @@
         voices.length > 0 ? `語音：就緒 (${voices.length})` : '語音：系統預設',
         voices.length > 0 ? 'active' : ''
       );
-
-      if (voiceDebugOutput) {
-        const matchedLines = VOICE_SLOTS.map((slot) => {
-          const mv = resolvedSlotVoices[slot.id];
-          return `  ${slot.id} -> ${mv ? `${mv.name} | ${mv.lang} | local=${mv.localService}` : '(未配對)'}`;
-        });
-        const relatedVoices = voices
-          .filter((v) => /^(zh|cmn|en|eng|ja|jpn)/i.test(v.lang))
-          .slice(0, 20)
-          .map((v) => `  - ${v.name} [${v.lang}] local=${v.localService} default=${v.default}`);
-        voiceDebugOutput.textContent = [
-          `總語音數: ${voices.length} (mobile=${IS_MOBILE})`,
-          '配對結果:',
-          ...matchedLines,
-          '偵測到的中/英/日語音:',
-          ...(relatedVoices.length ? relatedVoices : ['  (無符合語音)'])
-        ].join('\n');
-      }
+      updateDebugOutput();
     }
 
     function speak(text, { onEnd = null, cancelPrevious = true, fromUserGesture = false, attempt = 0 } = {}) {
@@ -896,26 +906,22 @@
       }
 
       const synth = window.speechSynthesis;
-      const wasBusy = synth.speaking || synth.pending;
-
       const msg = new SpeechSynthesisUtterance(text);
       const slot = getSelectedSlot();
       const matchedVoice = resolvedSlotVoices[slot.id];
 
       if (attempt === 0) {
-        if (matchedVoice) {
+        // On Android Chrome, binding msg.voice often causes 0ms silent onend; use lang only on mobile
+        if (!IS_MOBILE && matchedVoice) {
           msg.voice = matchedVoice;
         }
         msg.lang = slot.lang;
         msg.volume = 1;
         msg.rate = appMode === 'learn' ? 1.0 : (parseFloat(rateInput.value) || 1.5);
       } else if (attempt === 1) {
-        // Fallback 1: lang only, no voice object
-        msg.lang = slot.lang;
+        // Fallback 1: bare utterance using OS default TTS engine
         msg.volume = 1;
-        msg.rate = appMode === 'learn' ? 1.0 : (parseFloat(rateInput.value) || 1.5);
       }
-      // Fallback 2 (attempt === 2): bare utterance using Android/OS default TTS engine
 
       activeUtterance = msg;
       let handled = false;
@@ -933,9 +939,12 @@
         if (handled) return;
         handled = true;
         if (activeUtterance === msg) activeUtterance = null;
-        const nextAttempt = (attempt === 0 && !matchedVoice) ? 2 : attempt + 1;
-        if (nextAttempt <= 2) {
-          speak(text, { onEnd, cancelPrevious: false, fromUserGesture, attempt: nextAttempt });
+        lastSpeakLog = `attempt=${attempt} lang=${msg.lang || '(default)'} voice=${msg.voice ? msg.voice.name : '(none)'} -> ${reason}`;
+        updateDebugOutput();
+        if (attempt < 1) {
+          speakDelayTimeoutId = setTimeout(() => {
+            speak(text, { onEnd, cancelPrevious: false, fromUserGesture: false, attempt: attempt + 1 });
+          }, 60);
         } else {
           setSpeechBadge(`語音異常：${reason}`, 'paused');
           if (onEnd) onEnd(false);
@@ -944,16 +953,19 @@
 
       msg.onstart = () => {
         started = true;
+        lastSpeakLog = `attempt=${attempt} onstart OK (${Date.now() - invokedAt}ms)`;
+        updateDebugOutput();
         setSpeechBadge(attempt > 0 ? `語音：朗讀中 (備援${attempt})` : '語音：朗讀中', 'active');
       };
 
       msg.onend = () => {
         const elapsed = Date.now() - invokedAt;
-        // On Android Chrome, a broken voice can fire onend immediately without onstart
         if (!started && elapsed < 120) {
           retryNextAttempt(`未發聲(${elapsed}ms)`);
           return;
         }
+        lastSpeakLog = `attempt=${attempt} onend OK (${elapsed}ms, started=${started})`;
+        updateDebugOutput();
         if (activeUtterance === msg) {
           const suffix = attempt > 0 ? ` 備援${attempt}` : '';
           setSpeechBadge(`語音：就緒 (${voices.length})${suffix}`, 'active');
@@ -967,7 +979,7 @@
           finish(false);
           return;
         }
-        retryNextAttempt(errCode);
+        retryNextAttempt(`error:${errCode}`);
       };
 
       const doSpeak = () => {
@@ -979,11 +991,14 @@
         synth.speak(msg);
       };
 
-      if (cancelPrevious && wasBusy) {
-        synth.cancel();
-        if (IS_MOBILE && !fromUserGesture) {
-          speakDelayTimeoutId = setTimeout(doSpeak, 35);
-          return;
+      if (cancelPrevious) {
+        const wasBusy = synth.speaking || synth.pending;
+        if (fromUserGesture || wasBusy) {
+          synth.cancel();
+          if (IS_MOBILE && !fromUserGesture && wasBusy) {
+            speakDelayTimeoutId = setTimeout(doSpeak, 40);
+            return;
+          }
         }
       }
 
@@ -1222,6 +1237,50 @@
 
     testVoiceBtn.addEventListener('click', () => {
       speak('123', { fromUserGesture: true });
+    });
+
+    rawTestBtn.addEventListener('click', () => {
+      if (!('speechSynthesis' in window)) return;
+      const t0 = Date.now();
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance('123');
+      activeUtterance = u;
+      u.onstart = () => {
+        lastSpeakLog = `rawTest onstart (${Date.now() - t0}ms)`;
+        updateDebugOutput();
+        setSpeechBadge('語音：最簡測試朗讀中', 'active');
+      };
+      u.onend = () => {
+        lastSpeakLog = `rawTest onend (${Date.now() - t0}ms)`;
+        updateDebugOutput();
+      };
+      u.onerror = (e) => {
+        lastSpeakLog = `rawTest onerror: ${e.error} (${Date.now() - t0}ms)`;
+        updateDebugOutput();
+        setSpeechBadge(`最簡測試錯誤：${e.error}`, 'paused');
+      };
+      window.speechSynthesis.speak(u);
+    });
+
+    beepTestBtn.addEventListener('click', () => {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.2, ctx.currentTime);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.25);
+        lastSpeakLog = 'WebAudio 嗶聲已播放';
+        updateDebugOutput();
+      } catch (err) {
+        lastSpeakLog = `WebAudio 錯誤: ${err.message}`;
+        updateDebugOutput();
+      }
     });
 
     wakeLockToggle.addEventListener('change', () => {
