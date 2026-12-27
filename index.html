@@ -905,10 +905,8 @@
       if (attempt === 0) {
         if (matchedVoice) {
           msg.voice = matchedVoice;
-          msg.lang = matchedVoice.lang;
-        } else {
-          msg.lang = slot.lang;
         }
+        msg.lang = slot.lang;
         msg.volume = 1;
         msg.rate = appMode === 'learn' ? 1.0 : (parseFloat(rateInput.value) || 1.5);
       } else if (attempt === 1) {
